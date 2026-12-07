@@ -42,6 +42,15 @@
   .clave { background: var(--navy); color: #fff; border-radius: 12px; padding: 12px 16px; margin-top: 10px; font-size: 15px; }
   .clave b { color: var(--oro); }
   .err { color: #B42318; font-size: 14px; margin-top: 8px; }
+  .res { background: #fff; border-radius: 14px; padding: 16px 18px; margin-top: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .res .lbl { color: var(--oro); font-weight: 700; font-size: 13px; letter-spacing: .04em; margin-bottom: 10px; }
+  .res .fila { margin: 0 0 12px; }
+  .res .top { display: flex; justify-content: space-between; font-size: 15px; color: var(--navy); margin-bottom: 4px; }
+  .res .top b { color: var(--burdeos); }
+  .res .barra { height: 12px; border-radius: 6px; background: #EFE7DC; overflow: hidden; }
+  .res .barra span { display: block; height: 100%; background: var(--burdeos); border-radius: 6px; transition: width .6s; }
+  .res .fila.mia .barra span { background: var(--oro); }
+  .res .tot { font-size: 13px; color: var(--gris); margin-top: 4px; }
   .pie { text-align: center; color: var(--gris); font-size: 12px; margin-top: 22px; }
 </style>
 </head>
@@ -68,8 +77,10 @@
     <div id="hecho" class="aviso card-crema oculto">
       <h3>¡Voto registrado!</h3>
       <div id="hechoTxt"></div>
-      <div style="margin-top:6px;color:var(--gris)">Mira la pantalla: cuando el profesor revele la respuesta, también aparecerá aquí.</div>
+      <div id="hechoPant" style="margin-top:6px;color:var(--gris)">Mira la pantalla: cuando el profesor revele la respuesta, también aparecerá aquí.</div>
+      <div id="hechoMovil" class="oculto" style="margin-top:6px;color:var(--gris)">Aquí tienes cómo va la votación. El profesor mostrará la respuesta en clase.</div>
     </div>
+    <div id="res" class="res oculto"><div class="lbl">RESULTADOS EN DIRECTO</div><div id="resFilas"></div><div class="tot" id="resTot"></div></div>
     <div id="cerrada" class="aviso card-crema oculto">
       <h3>La votación está cerrada</h3>
       <div>La respuesta ya se ha revelado en clase.</div>
@@ -119,6 +130,11 @@ function pintar() {
   $("formExtra").classList.toggle("oculto", revelada || !!miVoto);
   $("hecho").classList.toggle("oculto", revelada || !miVoto);
   if (miVoto) $("hechoTxt").textContent = `Has votado la opción ${miVoto}.`;
+  const movil = !!enc.resultados_movil;
+  $("hechoPant").classList.toggle("oculto", movil);
+  $("hechoMovil").classList.toggle("oculto", !movil);
+  $("res").classList.toggle("oculto", !(movil && miVoto));
+  if (movil && miVoto) pintarResultados();
   $("cerrada").classList.toggle("oculto", !(revelada && !miVoto));
   $("revel").classList.toggle("oculto", !revelada);
   $("clave").classList.toggle("oculto", !revelada || !enc.clave);
@@ -154,6 +170,21 @@ $("enviar").addEventListener("click", async () => {
   pintar();
 });
 
+let ultVotos = [];
+function pintarResultados() {
+  const tot = ultVotos.length;
+  const cuenta = {}; ultVotos.forEach(v => cuenta[v.opcion] = (cuenta[v.opcion] || 0) + 1);
+  $("resFilas").innerHTML = enc.opciones.map(o => {
+    const n = cuenta[o.k] || 0, pc = tot ? Math.round(n * 100 / tot) : 0;
+    return `<div class="fila${o.k === miVoto ? " mia" : ""}"><div class="top"><span><b>${esc(o.k)}</b> · ${esc(o.titulo)}</span><span>${pc} %</span></div><div class="barra"><span style="width:${pc}%"></span></div></div>`;
+  }).join("");
+  $("resTot").textContent = `${tot} ${tot === 1 ? "voto" : "votos"} · se actualiza solo · en dorado, tu voto`;
+}
+async function refrescarVotos() {
+  if (!enc || !enc.resultados_movil || !miVoto) return;
+  try { ultVotos = (await cargarVotos(slug, enc.sesion)) || []; pintarResultados(); } catch (e) {}
+}
+setInterval(refrescarVotos, 3000);
 async function refrescar() {
   try {
     const nuevo = enc ? await cargarEncuesta(slug) : await abrirEncuesta(slug);
@@ -162,7 +193,7 @@ async function refrescar() {
     const sesionNueva = enc && nuevo.sesion !== enc.sesion;
     enc = nuevo;
     if (sesionNueva) { sel = null; $("coment").value = ""; $("nc").textContent = "0"; $("enviar").disabled = true; $("enviar").textContent = "Elige una opción"; }
-    if (cambio) pintar();
+    if (cambio) { pintar(); refrescarVotos(); }
   } catch (e) { if (!enc) $("cargando").textContent = "Sin conexión. Reintentando…"; }
 }
 refrescar();
