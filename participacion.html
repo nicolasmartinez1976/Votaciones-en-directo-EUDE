@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Participación por entregas · EUDE</title>
+<link rel="stylesheet" href="/estilos.css">
+<style>
+  body { background: var(--crema); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { color: var(--burdeos); font-size: 22px; margin: 0; flex: 1; }
+  select, button { font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 10px; border: 1px solid #D9CFC2; background: #fff; }
+  button.p { background: var(--burdeos); color: #fff; border: 0; font-weight: 700; cursor: pointer; }
+  .kpis { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+  .kpi { background: var(--navy); color: #fff; border-radius: 12px; padding: 10px 16px; min-width: 150px; }
+  .kpi b { display: block; color: var(--oro); font-size: 24px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #EFE7DC; text-align: center; }
+  th { background: var(--navy); color: #fff; font-weight: 700; position: sticky; top: 0; }
+  td.n { text-align: left; }
+  td.n small { color: var(--gris); display: block; }
+  .c { display: inline-block; min-width: 30px; padding: 3px 6px; border-radius: 8px; cursor: pointer; font-weight: 700; }
+  .c.si { background: var(--oro-claro); color: var(--burdeos); }
+  .c.ev { background: var(--burdeos); color: #fff; }
+  .c.no { color: #CBBFAF; cursor: default; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal .cc { background: #fff; border-radius: 16px; padding: 20px; width: 100%; max-width: 720px; max-height: 86vh; overflow: auto; }
+  .modal h3 { color: var(--burdeos); margin: 0 0 4px; }
+  .modal pre { white-space: pre-wrap; font: inherit; background: var(--crema); padding: 12px; border-radius: 10px; }
+  .ev { background: var(--navy); color: #fff; padding: 12px; border-radius: 10px; margin-top: 10px; }
+  .ev b { color: var(--oro); }
+  .msg { color: #B42318; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Participación por entregas (QR)</h1>
+    <select id="grupo"></select>
+    <button class="p" id="csv">Descargar CSV para Excel</button>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div id="tabla">Introduce el PIN para ver las entregas.</div>
+  <div class="msg" id="msg"></div>
+</div>
+<div id="det" class="modal oculto"><div class="cc"><div id="detc"></div><p><button id="cerrar">Cerrar</button></p></div></div>
+<script src="/comun.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let pin = store.get("eude_pin"), filas = [], tareas = [];
+async function rpc(f, body) { return sb("rpc/" + f, { method: "POST", body: JSON.stringify(body) }); }
+async function asegurarPin() {
+  while (true) {
+    if (!pin) pin = prompt("PIN del profesor");
+    if (!pin) return false;
+    try { const g = await rpc("part_grupos", { p_pin: pin }); store.set("eude_pin", pin); return g; }
+    catch (e) { pin = null; try { localStorage.removeItem("eude_pin"); } catch (_) {} alert("PIN incorrecto o sin conexión."); }
+  }
+}
+async function cargar() {
+  const g = $("grupo").value;
+  try {
+    filas = await rpc("part_listar", { p_pin: pin, p_grupo: g });
+    tareas = await sb("part_tareas?select=slug,bloque,titulo,dia&order=slug");
+    pintar();
+  } catch (e) { $("msg").textContent = "No se han podido cargar las entregas."; }
+}
+function pintar() {
+  const al = {};
+  filas.forEach(f => { const k = f.alumno_email; al[k] = al[k] || { nombre: f.alumno_nombre, pais: f.pais, lista: f.en_lista !== false, e: {} }; if (f.tarea) al[k].e[f.tarea] = f; });
+  const ts = tareas.filter(t => filas.some(f => f.tarea === t.slug) || true);
+  const lista = Object.entries(al).sort((a, b) => a[1].nombre.localeCompare(b[1].nombre));
+  const ent = filas.filter(f => f.tarea).length, conAlgo = lista.filter(([, a]) => Object.keys(a.e).length).length;
+  $("kpis").innerHTML = `<div class="kpi"><b>${lista.length}</b>alumnos</div><div class="kpi"><b>${ent}</b>entregas</div><div class="kpi"><b>${conAlgo}</b>han entregado algo</div><div class="kpi"><b>${lista.length - conAlgo}</b>sin ninguna entrega</div>`;
+  $("tabla").innerHTML = `<table><tr><th style="text-align:left">Alumno</th>${ts.map(t => `<th title="${esc(t.titulo)}">${esc(t.bloque.replace("Bloque ", "B"))}</th>`).join("")}<th>Total</th></tr>` +
+    lista.map(([em, a]) => `<tr><td class="n">${esc(a.nombre)}${a.lista ? "" : " ⚠️"}<small>${esc(em)}${a.pais ? " · " + esc(a.pais) : ""}</small></td>` +
+      ts.map(t => { const f = a.e[t.slug]; return `<td>${f ? `<span class="c ${f.eval_nivel ? "ev" : "si"}" data-em="${esc(em)}" data-t="${t.slug}">${f.eval_nivel ? esc(f.eval_nivel) : "✓"}</span>` : `<span class="c no">–</span>`}</td>`; }).join("") +
+      `<td><b>${Object.keys(a.e).length}</b>/${ts.length}</td></tr>`).join("") + `</table>`;
+  $("tabla").querySelectorAll(".c.si,.c.ev").forEach(c => c.onclick = () => {
+    const a = al[c.dataset.em], f = a.e[c.dataset.t], t = tareas.find(x => x.slug === c.dataset.t);
+    $("detc").innerHTML = `<h3>${esc(a.nombre)}</h3><div>${esc(t.bloque)} · ${esc(t.titulo)} · ${new Date(f.actualizado).toLocaleString("es-ES")}${f.versiones > 1 ? ` · ${f.versiones} versiones` : ""}</div><pre>${esc(f.texto)}</pre>` +
+      (f.eval_nivel ? `<div class="ev"><b>Valoración de Claude: ${esc(f.eval_nivel)}</b><br>${esc(f.eval_comentario || "")}</div>` : "");
+    $("det").classList.remove("oculto");
+  });
+}
+$("cerrar").onclick = () => $("det").classList.add("oculto");
+$("grupo").onchange = cargar;
+$("csv").onclick = () => {
+  const head = ["Alumno", "Correo", "País", "Tarea", "Bloque", "Entregado", "Versiones", "Valoración", "Comentario", "Texto"];
+  const rows = filas.filter(f => f.tarea).map(f => [f.alumno_nombre, f.alumno_email, f.pais || "", f.tarea, f.bloque, new Date(f.actualizado).toLocaleString("es-ES"), f.versiones, f.eval_nivel || "", f.eval_comentario || "", f.texto]);
+  const csv = [head, ...rows].map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+  a.download = `participacion-${$("grupo").value.replace(/\s+/g, "-")}.csv`; a.click();
+};
+(async () => {
+  const g = await asegurarPin(); if (!g) return;
+  $("grupo").innerHTML = g.map(x => `<option>${esc(x.grupo)}</option>`).join("");
+  cargar(); setInterval(cargar, 30000);
+})();
+</script>
+</body>
+</html>

@@ -4,3 +4,6 @@
 /pantalla/mba   /pantalla.html  200
 /v/*            /votar.html     200
 /p/*            /pantalla.html  200
+/e/*            /entregar.html  200
+/mando/*        /mando.html     200
+/participacion  /participacion.html 200

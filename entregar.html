@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entrega · EUDE Business School</title>
+<link rel="stylesheet" href="/estilos.css">
+<style>
+  body { background: var(--crema); min-height: 100vh; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 14px 16px 40px; }
+  .cab { background: #fff; padding: 10px 14px; border-radius: 12px; height: 52px; }
+  .cab img.eude { max-height: 26px; }
+  .cab img.we { max-height: 14px; }
+  .eyebrow { font-size: 12px; margin: 18px 2px 4px; }
+  .titulo { font-size: 24px; margin: 0 2px 14px; }
+  .enun { padding: 16px 18px; font-size: 16px; line-height: 1.45; }
+  .enun .lbl { color: var(--oro); font-size: 12px; font-weight: 700; letter-spacing: .04em; margin-bottom: 6px; }
+  .enun p { margin: 0 0 8px; }
+  .enun ul { margin: 6px 0 0 18px; padding: 0; }
+  .enun li { margin: 0 0 4px; }
+  label { display: block; font-weight: 700; color: var(--burdeos); margin: 16px 2px 6px; font-size: 15px; }
+  input, textarea { width: 100%; border-radius: 12px; border: 1px solid #D9CFC2; padding: 12px; font: inherit;
+    font-size: 16px; background: #fff; color: var(--navy); }
+  textarea { min-height: 260px; resize: vertical; line-height: 1.45; }
+  .ayuda { font-size: 13px; color: var(--gris); margin: 6px 2px 0; }
+  .cont { text-align: right; font-size: 12px; color: var(--gris); margin-top: 4px; }
+  .enviar { width: 100%; margin-top: 14px; padding: 16px; border: 0; border-radius: 14px; background: var(--burdeos);
+    color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; }
+  .enviar[disabled] { background: #B9A1AA; cursor: default; }
+  .aviso { padding: 16px 18px; margin-top: 14px; font-size: 16px; line-height: 1.45; }
+  .aviso h3 { margin: 0 0 6px; color: var(--burdeos); font-size: 18px; }
+  .err { color: #B42318; font-size: 14px; margin-top: 8px; }
+  .pie { text-align: center; color: var(--gris); font-size: 12px; margin-top: 22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="cab"><img class="eude" src="/img/eude.jpg" alt="EUDE Business School"><img class="we" src="/img/weareeude.jpg" alt="#WEAREEUDE"></div>
+  <div id="cargando" class="aviso card-crema">Cargando la tarea…</div>
+  <div id="app" class="oculto">
+    <div class="eyebrow" id="eyebrow">Entrega en clase</div>
+    <h1 class="titulo" id="titulo"></h1>
+    <div class="enun card-navy"><div class="lbl">LA TAREA</div><div id="enunciado"></div></div>
+    <div id="form">
+      <label for="email">Tu correo de EUDE</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="nombre.apellidos_oct26@alumni.eude.es">
+      <label for="texto">Tu respuesta</label>
+      <textarea id="texto" maxlength="6000" placeholder="Escribe aquí. Puedes pegar texto desde el ordenador."></textarea>
+      <div class="cont"><span id="nc">0</span>/6000</div>
+      <div class="ayuda">Puedes volver a enviarla mientras la entrega esté abierta: cuenta la última versión.</div>
+      <button class="enviar" id="enviar">Enviar mi entrega</button>
+      <div class="err" id="err"></div>
+    </div>
+    <div id="hecho" class="aviso card-crema oculto">
+      <h3 id="hechoTit">¡Entrega recibida!</h3>
+      <div id="hechoTxt"></div>
+      <button class="enviar" id="otra" style="background:var(--navy)">Corregir y volver a enviar</button>
+    </div>
+    <div id="cerrada" class="aviso card-crema oculto"><h3>La entrega está cerrada</h3><div>El profesor ya ha cerrado esta tarea.</div></div>
+  </div>
+  <div class="pie">EUDE Business School · Marketing Operativo</div>
+</div>
+<script src="/comun.js"></script>
+<script>
+const slug = slugActual();
+const $ = id => document.getElementById(id);
+let tarea = null;
+const kEmail = "eude_email", kTexto = () => `eude_entrega_${slug}`;
+
+async function cargar() {
+  try {
+    const d = await sb(`part_tareas?slug=eq.${encodeURIComponent(slug)}&select=*`);
+    tarea = d && d[0];
+    if (!tarea) { $("cargando").textContent = "Esta tarea no existe. Revisa el enlace o el QR."; return; }
+    $("cargando").classList.add("oculto"); $("app").classList.remove("oculto");
+    $("eyebrow").textContent = `Entrega · ${tarea.bloque}`;
+    $("titulo").textContent = tarea.titulo;
+    $("enunciado").innerHTML = tarea.enunciado.split("\n").filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("") +
+      (tarea.pistas && tarea.pistas.length ? `<ul>${tarea.pistas.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : "");
+    $("cerrada").classList.toggle("oculto", tarea.abierta);
+    $("form").classList.toggle("oculto", !tarea.abierta);
+    $("email").value = store.get(kEmail) || "";
+    $("texto").value = store.get(kTexto()) || "";
+    $("nc").textContent = $("texto").value.length;
+  } catch (e) { $("cargando").textContent = "Sin conexión. Recarga la página."; }
+}
+$("texto").addEventListener("input", e => { $("nc").textContent = e.target.value.length; store.set(kTexto(), e.target.value); });
+$("email").addEventListener("change", e => store.set(kEmail, e.target.value.trim().toLowerCase()));
+$("enviar").addEventListener("click", async () => {
+  const email = $("email").value.trim().toLowerCase(), texto = $("texto").value.trim();
+  $("err").textContent = "";
+  if (!/@alumni\.eude\.es$/.test(email)) { $("err").textContent = "Escribe tu correo de EUDE (termina en @alumni.eude.es)."; return; }
+  if (texto.length < 20) { $("err").textContent = "Tu respuesta es demasiado corta."; return; }
+  $("enviar").disabled = true; $("enviar").textContent = "Enviando…";
+  try {
+    const r = await sb("rpc/part_entregar", { method: "POST", body: JSON.stringify({ p_tarea: slug, p_email: email, p_texto: texto }) });
+    store.set(kEmail, email);
+    $("form").classList.add("oculto"); $("hecho").classList.remove("oculto");
+    $("hechoTit").textContent = r && r.nombre ? `¡Recibida, ${r.nombre}!` : "¡Entrega recibida!";
+    $("hechoTxt").textContent = r && r.en_lista ? "Tu entrega cuenta para tu participación de hoy." :
+      "La hemos recibido, pero tu correo no aparece en la lista del grupo. Avisa al profesor para que lo revise.";
+  } catch (e) {
+    $("err").textContent = e.message || "No se ha podido enviar. Revisa la conexión e inténtalo otra vez.";
+  }
+  $("enviar").disabled = false; $("enviar").textContent = "Enviar mi entrega";
+});
+$("otra").addEventListener("click", () => { $("hecho").classList.add("oculto"); $("form").classList.remove("oculto"); });
+cargar();
+</script>
+</body>
+</html>
